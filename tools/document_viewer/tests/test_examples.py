@@ -69,7 +69,7 @@ class ExampleTests(unittest.TestCase):
                     if obj.get('/S') == '/JavaScript': scripts.append(str(obj['/JS']))
         expected = [self.builder.ANIMATION_SCRIPT, *self.builder.CONTROL_ACTIONS.values(), 'plShow(plFrame);', 'plStop();']
         self.assertCountEqual(scripts, expected)
-        self.assertEqual(reader.root_object['/Names']['/JavaScript']['/Names'][0], 'PageLockDemo')
+        self.assertEqual(reader.root_object['/Names']['/JavaScript']['/Names'][0], 'PgLockLabDemo')
         self.assertEqual(reader.pages[self.builder.ANIMATION_PAGE - 1]['/AA']['/C']['/JS'], 'plStop();')
         self.assertIn('app.setInterval("plAdvance();", 500)', self.builder.ANIMATION_SCRIPT)
         self.assertIn('app.clearInterval(plTimer)', self.builder.ANIMATION_SCRIPT)
@@ -93,6 +93,11 @@ class ExampleTests(unittest.TestCase):
         content = [' '.join(page.extract_text().lower().split()) for page in reader.pages]
         self.assertEqual(len(content), 8)
         laser, smart_back, bindings, locks = (content[index - 1] for index in (3, 5, 6, 7))
+        for page in reader.pages:
+            self.assertIn('PgLockLab', page.extract_text())
+        self.assertIn('hold laser and check arrow', laser)
+        self.assertIn('s-curve', laser)
+        self.assertIn('asymmetric parabola', laser)
         self.assertIn('laser', laser)
         self.assertRegex(laser, r'double.click.*page')
         self.assertRegex(laser, r'hold.*second.*press.*drag')
@@ -152,7 +157,7 @@ class ExampleTests(unittest.TestCase):
             reader = self.read(name)
             self.assertEqual(len(reader.pages), pages)
             for key in ('/Author', '/Creator', '/Producer', '/Title'):
-                self.assertEqual(reader.metadata[key], 'Presenter')
+                self.assertEqual(reader.metadata[key], 'PgLockLab' if name == 'demo-slides.pdf' else 'Presenter')
             for key in ('/CreationDate', '/ModDate'):
                 self.assertEqual(reader.metadata[key], "D:20000101000000+00'00'")
             reader.close()

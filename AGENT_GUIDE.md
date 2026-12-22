@@ -63,7 +63,7 @@ can work offline. See [README.md](README.md) for setup details.
 Use [the eight-slide demo](examples/demo-slides.pdf) and
 [the two-page sample](examples/sample-document.pdf). Slide 5 links to the
 four-frame animation on slide 8: follow it, browse nearby, then demonstrate
-repeated Smart Back returns. Also show both laser modes and document keys.
+repeated Smart Back returns. Also show freehand marks, rectangles, Arrow mode and document keys.
 
 Preserve user documents, catalogs, browser state and locks. Before editing a
 registered PDF, run the checks under [Page locks](README.md#page-locks).

@@ -73,16 +73,16 @@ CONTROL_ACTIONS = {
 }
 
 
-def canvas_for(path: Path, size: tuple[float, float], subject: str) -> Canvas:
+def canvas_for(path: Path, size: tuple[float, float], subject: str, brand="Presenter") -> Canvas:
     target = str(path) if isinstance(path, (Path, str)) else path
     document = Canvas(target, pagesize=size, invariant=1, pageCompression=1,
                       pdfVersion=(1, 4), initialFontName="Helvetica")
-    document.setTitle("Presenter")
-    document.setAuthor("Presenter")
-    document.setCreator("Presenter")
+    document.setTitle(brand)
+    document.setAuthor(brand)
+    document.setCreator(brand)
     document.setSubject(subject)
     document.setKeywords("")
-    document._doc.info.producer = "Presenter"
+    document._doc.info.producer = brand
     return document
 
 
@@ -140,7 +140,7 @@ def lock_icon(document, x, y, size=26, closed=True, color=TEAL):
 def slide_base(document, number, section):
     document.setFillColor(PAPER)
     document.rect(0, 0, *SLIDE, fill=1, stroke=0)
-    label(document, "PAGELOCK", 52, 493, color=INK)
+    label(document, "PgLockLab", 52, 493, color=INK)
     text(document, section, 780, 493, size=10, color=MUTED)
     document.setStrokeColor(LINE)
     document.line(52, 49, 908, 49)
@@ -266,44 +266,62 @@ def draw_bind_slide(document):
 
 def draw_laser_slide(document):
     slide_base(document, 3, "03  LASER")
-    label(document, "TWO LASER MODES", 52, 434)
-    text(document, "Explain with", 52, 371, 43, "Helvetica-Bold")
-    text(document, "a laser", 52, 320, 43, "Helvetica-Bold")
-    paragraph(document, "Select Laser once, then tap or sketch. Marks fade together after your last stroke.",
+    label(document, "TEMPORARY MARKS", 52, 434)
+    text(document, "Draw with", 52, 371, 43, "Helvetica-Bold")
+    text(document, "the laser", 52, 320, 43, "Helvetica-Bold")
+    paragraph(document, "Select Laser. Click for a dot or drag to draw. Your marks fade together after your last stroke.",
               52, 271, 395, size=17)
-    text(document, "1 second by default", 52, 181, 15, "Helvetica-Bold")
-    text(document, "Hold Laser to reveal Trail settings.", 52, 159, 13, color=MUTED)
-    round_box(document, 510, 167, 398, 268)
+    text(document, "Hold Laser and check Arrow", 52, 191, 17, "Helvetica-Bold")
+    paragraph(document, "Draw a line or curve. When you release the mouse, PgLockLab smooths the stroke and adds an arrowhead.",
+              52, 166, 398, size=14, leading=19)
+    round_box(document, 510, 146, 398, 289)
     label(document, "FREEHAND", 540, 397)
     label(document, "RECTANGLE", 735, 397)
+    label(document, "ARROW", 540, 267)
     document.setStrokeColor(LINE)
     document.setLineWidth(1)
-    document.line(709, 218, 709, 382)
-    for color, width in [(PALE_CORAL, 11), (CORAL, 3)]:
+    document.line(709, 309, 709, 409)
+    document.line(540, 292, 878, 292)
+    document.saveState()
+    document.setLineCap(1)
+    document.setLineJoin(1)
+    # Paths captured from the reader's arrowPath for three sample gestures.
+    # The PDF uses a cubic representation of the last quadratic segment.
+    marks = document.beginPath()
+    marks.moveTo(568, 324)
+    marks.curveTo(591, 389, 613, 383, 622, 350)
+    marks.curveTo(631, 317, 657, 339, 677, 370)
+    marks.rect(748, 318, 113, 59)
+    marks.moveTo(542, 210)
+    marks.lineTo(625, 241)
+    marks.moveTo(609.12, 242.96)
+    marks.lineTo(625, 241)
+    marks.lineTo(614.29, 229.11)
+    marks.moveTo(651, 208)
+    marks.curveTo(684.25, 264.47, 715.73, 148.28, 749, 207)
+    marks.moveTo(735.58, 198.29)
+    marks.lineTo(749, 207)
+    marks.lineTo(748.43, 191.01)
+    marks.moveTo(801.84, 192.36)
+    marks.curveTo(769.8, 221.12, 795.61, 236.48, 879.28, 238.44)
+    marks.moveTo(864.92, 245.49)
+    marks.lineTo(879.28, 238.44)
+    marks.lineTo(865.26, 230.72)
+    for color, width in [(HexColor("#FFE7ED"), 10), (HexColor("#FF365B"), 3)]:
         document.setStrokeColor(color)
         document.setLineWidth(width)
-        path_line = document.beginPath()
-        path_line.moveTo(541, 295)
-        path_line.curveTo(567, 374, 606, 366, 616, 322)
-        path_line.curveTo(626, 278, 650, 310, 677, 353)
-        document.drawPath(path_line)
-        document.rect(758, 264, 104, 104, fill=0, stroke=1)
-    document.setFillColor(PALE_CORAL)
-    document.circle(560, 263, 9, fill=1, stroke=0)
-    document.setFillColor(CORAL)
-    document.circle(560, 263, 3, fill=1, stroke=0)
-    text(document, "Click or drag", 540, 206, 12, color=MUTED)
-    text(document, "Dot or freehand", 540, 188, 11, color=MUTED)
-    text(document, "Double-click", 735, 206, 12, color=MUTED)
-    text(document, "Hold and drag", 735, 188, 11, color=MUTED)
-    for x, heading, body in [(52, "Tap for a dot", "A brief click makes a point."),
-                              (341, "Draw a stroke", "Keep drawing to retain the sketch.")]:
-        text(document, heading, x, 114, 15, "Helvetica-Bold")
-        text(document, body, x, 91, 11, color=MUTED)
-    text(document, "Try a rectangle", 630, 114, 15, "Helvetica-Bold")
-    text(document, "Double-click ON THE PAGE.", 630, 97, 11, "Helvetica-Bold", MUTED)
-    text(document, "HOLD the second press and drag.", 630, 81, 11, color=MUTED)
-    text(document, "Do not double-click the Laser button.", 630, 65, 10, color=MUTED)
+        document.drawPath(marks)
+        document.setFillColor(color)
+        document.circle(545, 353, width, fill=1, stroke=0)
+    document.restoreState()
+    for x, caption in [(583, "Straight"), (700, "S-curve"), (831, "Asymmetric parabola")]:
+        document.setFont("Helvetica", 12)
+        document.setFillColor(MUTED)
+        document.drawCentredString(x, 164, caption)
+    text(document, "Set the fade time", 52, 95, 15, "Helvetica-Bold")
+    text(document, "Hold Laser to adjust Trail. The default is 1 second.", 52, 72, 13, color=MUTED)
+    text(document, "Draw a rectangle", 510, 95, 15, "Helvetica-Bold")
+    text(document, "Double-click the page. Hold the second press and drag.", 510, 72, 13, color=MUTED)
     document.showPage()
 
 
@@ -374,7 +392,7 @@ def draw_animation_slide(document):
 
 def make_slides(path):
     base = BytesIO()
-    document = canvas_for(base, SLIDE, "A guide to opening PDFs, Smart Back, document shortcuts, laser, page locks and native animation")
+    document = canvas_for(base, SLIDE, "A guide to opening PDFs, Smart Back, document shortcuts, laser arrows, page locks and native animation", brand="PgLockLab")
     for draw in (draw_overview_slide, draw_open_slide, draw_laser_slide,
                  draw_present_slide, draw_smart_back_slide, draw_bind_slide,
                  draw_lock_slide, draw_animation_slide):
@@ -484,7 +502,7 @@ def add_animation(base_pdf, path):
         NameObject("/DA"): TextStringObject("/Helv 0 Tf 0 g"),
         NameObject("/DR"): DictionaryObject({NameObject("/Font"): DictionaryObject({NameObject("/Helv"): font})})}))
     writer.root_object[NameObject("/Names")] = DictionaryObject({NameObject("/JavaScript"): DictionaryObject({
-        NameObject("/Names"): ArrayObject([TextStringObject("PageLockDemo"), action(ANIMATION_SCRIPT)])})})
+        NameObject("/Names"): ArrayObject([TextStringObject("PgLockLabDemo"), action(ANIMATION_SCRIPT)])})})
     page[NameObject("/AA")] = DictionaryObject({NameObject("/O"): action("plShow(plFrame);"),
                                                NameObject("/C"): action("plStop();")})
     with Path(path).open("wb") as stream:
