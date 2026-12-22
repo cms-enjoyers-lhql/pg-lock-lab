@@ -1,3 +1,4 @@
+import {selectDocument} from './document_picker_fixture.mjs';
 // Isolated Smart Back integration: synthetic PDFs, temporary catalog and headless browser.
 // SMART_NAVIGATION_TEST_PYTHON=/path/to/python PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs
 // PDFJS_TEST_DIR=/path/to/pdfjs node tools/document_viewer/tests/test_smart_navigation_browser.mjs
@@ -101,7 +102,7 @@ try{
     const link=page.locator(`[data-annotation-id="${links[key]}"] a`);
     await link.scrollIntoViewIfNeeded();await link.click();await ready('alpha',number);
   }
-  async function select(id,number){await page.locator('#documents').selectOption(id);await ready(id,number);}
+  async function select(id,number){await selectDocument(page,id);await ready(id,number);}
   await page.goto(`http://127.0.0.1:${port}`);await ready('alpha',1);
   const icon=await page.locator('#back').evaluate(node=>({text:node.textContent.trim(),classes:node.className,label:node.getAttribute('aria-label'),title:node.title,svg:!!node.querySelector('svg')}));
   assert.equal(icon.text,'');assert.ok(icon.classes.split(/\s+/).includes('icon-button'));assert.equal(icon.svg,true);

@@ -1,19 +1,18 @@
-# PageLock
+# PgLockLab
 
-PageLock is the product and repository name. The Python package and
-launcher remain named Presenter.
-The toolbar and browser tab display **PageLock 1.0.0**.
+The toolbar and browser tab display **PgLockLab v1.4**.
+The Python package and launcher use the name Presenter.
 
 A local PDF viewer for scientists working on research papers. Smart Back returns
 to the source page after a link or page-number jump, then swaps back to its
-destination. Use the temporary laser in freehand or rectangle mode, full-screen
+destination. Use the temporary laser for freehand strokes, arrows and rectangles, full-screen
 slides and persistent page locks. Open PDFs with the file picker, drag and drop, or follow an existing
 file as it changes. The interface is in English. Documents stay on your computer.
 
 Using an AI assistant to get started? Ask it to read
 [AGENT_GUIDE.md](AGENT_GUIDE.md) for a concise tour of every feature and the examples.
 
-Current version: **1.0.0**. See [CHANGELOG.md](CHANGELOG.md) for release details.
+See [CHANGELOG.md](CHANGELOG.md) for release details.
 
 ## Start
 
@@ -58,7 +57,10 @@ changes, recreate the virtual environment before starting again.
 
 **Laser** draws temporary strokes and dots. Select the tool once, then double-click
 on the page, hold the second press and drag to draw a rectangle. Release to finish.
-The double-click gesture happens on the page, not on the toolbar button.
+Hold **Laser** and check **Arrow** to turn drags into arrows when you release.
+Nearly straight strokes snap to a line. Draw an arc, an off-center parabola
+or an S-curve and the arrowhead follows the final bend. This setting also applies
+in **Present** and resets when you reload the reader.
 The trail starts at **1 second** each session. Hold **Laser** to reveal **Trail**
 and adjust it from 0.1 to 3 seconds for that session. Each new stroke resets the timer
 for the whole sketch. Drawings disappear and are never saved in the PDF.
@@ -202,7 +204,7 @@ recursively; approved demo PDFs are hash-bound and scanned for private content.
 For a working repository, omit it. The tool reports categories and filenames
 without echoing matching values. Review commit metadata as well as file contents.
 
-PageLock is hosted in a public GitHub repository. Source uploads and GitHub
+PgLockLab is hosted in a public GitHub repository. Source uploads and GitHub
 Releases follow explicit owner instructions. Publishing to package registries,
 changing repository visibility and choosing the project license require separate
 owner instructions.

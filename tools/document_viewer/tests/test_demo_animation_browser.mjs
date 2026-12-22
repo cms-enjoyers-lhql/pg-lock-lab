@@ -1,3 +1,4 @@
+import {selectDocument} from './document_picker_fixture.mjs';
 // Isolated first-run demo regression. Only bundled, reviewed example PDFs run scripts.
 // DEMO_TEST_PYTHON=/path/to/python PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs
 // PDFJS_TEST_DIR=/path/to/pdfjs node tools/document_viewer/tests/test_demo_animation_browser.mjs
@@ -96,7 +97,7 @@ try {
 
   await page.locator('#bind').click();await page.keyboard.press('1');
   await page.waitForFunction(()=>document.getElementById('bind').dataset.binding==='1');
-  await page.locator('#documents').selectOption('sample-document');
+  await selectDocument(page,'sample-document');
   await page.waitForFunction(()=>document.getElementById('documents').value==='sample-document'&&document.getElementById('total').textContent==='/ 2');
   await page.locator('#bind').click();await page.keyboard.press('2');
   await page.waitForFunction(()=>document.getElementById('bind').dataset.binding==='2');

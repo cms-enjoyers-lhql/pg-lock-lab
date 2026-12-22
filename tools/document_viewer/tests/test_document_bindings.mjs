@@ -39,9 +39,9 @@ function records(storage){return JSON.parse(storage.getItem(KEY)||'{"bindings":[
 
 // There is no automatic numeric mapping; only explicit captures create shortcuts.
 {
-  const f=fixture();assert.equal(f.button.textContent,'Bind');assert.equal(f.storage.writes,0);
+  const f=fixture();assert.equal(f.button.textContent,'');assert.equal(f.storage.writes,0);
   assert.equal(f.key('1').defaultPrevented,false);assert.equal(f.state.active,A);
-  f.bind(A,'K');assert.equal(f.button.textContent,'Bind · K');assert.equal(f.button.dataset.binding,'k');
+  f.bind(A,'K');assert.equal(f.button.textContent,'K');assert.equal(f.button.dataset.binding,'k');
   assert.deepEqual(records(f.storage),[{documentId:'a',key:'k'}]);
   f.select(B);assert.equal(f.key('k').stopped,true);await tick();assert.equal(f.state.active,A);
   f.bind(A,'ф');f.select(B);assert.equal(f.key('Ф').defaultPrevented,true);await tick();assert.equal(f.state.active,A);
@@ -139,7 +139,7 @@ function deferred(){let resolve;const promise=new Promise(done=>resolve=done);re
   f.window.dispatch('storage',{key:KEY,newValue:update,storageArea:new Storage()});assert.equal(f.key('b').defaultPrevented,false);
   f.window.dispatch('storage',{key:KEY,newValue:update,storageArea:f.storage});f.key('B');await tick();assert.equal(f.state.active,B);assert.equal(f.button.dataset.binding,'b');
   f.window.dispatch('storage',{key:KEY,newValue:'broken',storageArea:f.storage});assert.match(f.message.textContent,/session only/);f.select(A);f.key('b');await tick();assert.equal(f.state.active,B);
-  f.window.dispatch('storage',{key:null,newValue:null,storageArea:f.storage});assert.equal(f.button.textContent,'Bind');assert.equal(f.key('b').defaultPrevented,false);
+  f.window.dispatch('storage',{key:null,newValue:null,storageArea:f.storage});assert.equal(f.button.textContent,'');assert.equal(f.key('b').defaultPrevented,false);
   f.destroy();
 }
 console.log('PASS: explicit bindings, cancellation/removal/conflicts, typing and native-key guards, persistence/cross-tab sync, async latest-wins/blur races, storage failures and cleanup.');

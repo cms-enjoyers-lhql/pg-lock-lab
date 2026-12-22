@@ -1,8 +1,7 @@
 # Guide for AI assistants
 
-PageLock is a local PDF viewer for scientists working on research papers.
-The interface displays PageLock 1.0.0; the package and launcher remain Presenter. It supports reading,
-review and presentations, rather than editing PDF text.
+PgLockLab v1.4 is a local PDF viewer for scientists reading, reviewing and
+presenting research papers. The Python package and launcher use the name Presenter.
 
 When introducing a downloaded checkout, explain every feature below in the user's
 language, keeping the English control names. Offer a demonstration with the
@@ -36,7 +35,10 @@ can work offline. See [README.md](README.md) for setup details.
 - **Freehand laser:** select **Laser**, click for a dot, or drag to draw. New
   strokes reset fading for the whole sketch. Marks never become PDF annotations.
 - **Rectangle laser:** double-click **on the page**, hold the second press and
-  drag. Release to finish. Both laser modes work while reading and presenting.
+  drag. Release to finish. All laser modes work while reading and presenting.
+- **Arrow:** hold **Laser** and check **Arrow**. On release the reader straightens
+  nearly straight strokes, smooths curves and adds an arrowhead at the tip.
+  Uncheck **Arrow** to return to freehand drawing.
 - **Trail:** defaults to **1 second** each session. Hold the **Laser toolbar
   button** to reveal the hidden slider. Adjust 0.1–3 seconds for that session.
 - **Present:** fits a whole page full screen, hides reader controls and page locks,

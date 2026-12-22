@@ -1,3 +1,4 @@
+import {openDocumentList,selectDocument} from './document_picker_fixture.mjs';
 // Isolated real-backend regression. All PDFs, forms, catalogs and browser state
 // are synthetic and temporary; this never attaches to an existing reader.
 // DOCUMENT_BINDINGS_TEST_PYTHON=/path/to/python PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs
@@ -89,7 +90,7 @@ try {
     },{id,number,zoom,attempt:++readyAttempt});
   }
   async function leaveTyping(){await page.evaluate(()=>document.activeElement?.blur());}
-  async function select(id){await page.locator('#documents').selectOption(id);await ready(id);await leaveTyping();}
+  async function select(id){await selectDocument(page,id);await ready(id);await leaveTyping();}
   async function setView(number,zoom){
     await page.locator('#zoom-percent').fill(String(zoom));await page.locator('#zoom-percent').press('Enter');
     await page.locator('#page').fill(String(number));await page.locator('#page').press('Tab');await leaveTyping();
@@ -129,11 +130,14 @@ try {
   await page.goto(base);await ready('alpha');
   const layout=await page.evaluate(()=>{
     const download=document.getElementById('download'),bind=document.getElementById('bind');
-    const style=node=>{const css=getComputedStyle(node);return ['backgroundColor','borderStyle','borderRadius','fontFamily','fontSize'].map(key=>css[key]);};
-    return {downloadTag:download.tagName,bindTag:bind.tagName,adjacent:download.nextElementSibling===bind,downloadStyle:style(download),bindStyle:style(bind)};
+    return {
+      downloadTag:download.tagName,bindTag:bind.tagName,adjacent:download.nextElementSibling===bind,
+      onToolbar:!!download.closest('#reader-header')&&!!bind.closest('#reader-header'),
+      downloadIcon:!!download.querySelector('svg'),keycapLabel:bind.textContent
+    };
   });
-  assert.equal(layout.downloadTag,'BUTTON');assert.equal(layout.bindTag,'BUTTON');assert.equal(layout.adjacent,true);
-  assert.deepEqual(layout.downloadStyle,layout.bindStyle);report.layout=layout;
+  assert.deepEqual(layout,{downloadTag:'BUTTON',bindTag:'BUTTON',adjacent:true,onToolbar:true,downloadIcon:true,keycapLabel:''});
+  report.layout=layout;
   assert.equal(await page.locator('#zoom').count(),0,'The duplicate zoom menu is removed');
   await setView(1,100);
   await page.locator('#zoom-in').click();await ready('alpha',1,110);
@@ -141,7 +145,7 @@ try {
   assert.equal(await page.locator('#bind').getAttribute('data-binding'),'');
   await press('2');await stay('alpha');await select('beta');
   await press('1');await stay('beta');await press('2');await stay('beta');
-  check('Download and Bind are matching adjacent buttons; no numeric bindings exist initially');
+  check('Download uses an icon and the adjacent Bind keycap is empty before assignment');
 
   await select('alpha');await setView(2,75);await assign('1');
   await select('beta');await setView(3,100);await assign('2');
@@ -150,6 +154,7 @@ try {
   await page.reload();await ready('beta',3,100);await press('1');await ready('alpha',2,75);
   await press('2');await ready('beta',3,100);
   assert.equal(await page.locator('#bind').getAttribute('data-binding'),'2');
+  assert.equal(await page.locator('#bind').textContent(),'2');
   report.savedBindings=await page.evaluate(()=>JSON.parse(localStorage.getItem('presenter-document-bindings')));
   check('Manual 1/2 assignments switch documents, restore page/zoom, and survive reload');
 
@@ -162,7 +167,7 @@ try {
   await press('1');await ready('alpha',2,75);
   await page.locator('#page').fill('');await page.locator('#page').press('2');await stay('alpha');
   await page.locator('#page').fill('2');await page.locator('#page').press('Tab');
-  await page.locator('#documents').focus();await page.keyboard.press('2');await stay('alpha');
+  await (await openDocumentList(page)).focus();await page.keyboard.press('2');await stay('alpha');await page.keyboard.press('Escape');
   await page.locator('#add').click();await page.locator('#path').press('2');await stay('alpha');
   assert.equal(await page.locator('#register').evaluate(node=>node.open),true);await page.locator('#cancel').click();
   await page.evaluate(()=>{
@@ -188,7 +193,7 @@ try {
   await page.locator('#bind').click();await page.keyboard.press('Escape');
   await page.waitForFunction(()=>document.getElementById('bind').getAttribute('aria-pressed')==='false');
   assert.equal(await page.locator('#bind').getAttribute('data-binding'),'2');
-  await page.locator('#bind').click();await page.locator('#status').click();
+  await page.locator('#bind').click();await page.locator('#reader-brand').click();
   await page.waitForFunction(()=>document.getElementById('bind').getAttribute('aria-pressed')==='false');
   await page.locator('#bind').click();await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
   await page.waitForFunction(()=>document.getElementById('bind').getAttribute('aria-pressed')==='false');

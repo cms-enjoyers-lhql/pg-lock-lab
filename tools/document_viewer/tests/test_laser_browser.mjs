@@ -8,7 +8,7 @@ const root=new URL('../',import.meta.url),source=await readFile(new URL('app.mjs
 const setup=source.slice(source.indexOf('function setupLaser()'),source.indexOf('const status ='));
 const css=await readFile(new URL('style.css',root),'utf8');
 const index=await readFile(new URL('index.html',root),'utf8');
-const header=index.slice(index.indexOf('<header>'),index.indexOf('</header>')+9);
+const header=index.slice(index.indexOf('<header '),index.indexOf('</header>')+9);
 const settings=index.slice(index.indexOf('<div id="laser-settings"'),index.indexOf('<dialog id="register">'));
 // A two-frame GIF with a green background; no external assets are fetched.
 const gif=Buffer.from('4749463839610100010080000000ff0000000021ff0b4e45545343415045322e30030100000021f904000a0000002c000000000100010000020244010021f904000a0000002c00000000010001000002024401003b','hex').toString('base64');
@@ -39,13 +39,34 @@ try{
  await page.mouse.down();await page.waitForTimeout(700);await page.mouse.up();
  assert.equal(await page.locator('#laser-settings').isVisible(),true,'Hold opens Trail');
  assert.equal(await page.locator('#laser').getAttribute('aria-pressed'),'true','Holding does not toggle the tool');
+ const arrow=page.getByRole('checkbox',{name:'Arrow'});
+ assert.equal(await arrow.isChecked(),false);
+ await arrow.check();
+ assert.equal(await page.locator('#laser').getAttribute('aria-pressed'),'true');
  if(output)await page.screenshot({path:path.join(output,'toolbar-trail.png')});
  await page.locator('#laser-duration').evaluate(node=>{node.value='0.7';node.dispatchEvent(new Event('input',{bubbles:true}));});
  assert.equal(await page.locator('#laser-duration-value').textContent(),'0.7 s');
  await page.keyboard.press('Escape');assert.equal(await page.locator('#laser-settings').isVisible(),false);
  assert.equal(await page.locator('#laser').getAttribute('aria-pressed'),'true','Escape closes settings without turning off the tool');
  await page.locator('#laser').click({button:'right'});assert.equal(await page.locator('#laser-settings').isVisible(),true);
- await page.locator('#status').click();assert.equal(await page.locator('#laser-settings').isVisible(),false,'Clicking outside dismisses settings');
+ assert.equal(await arrow.isChecked(),true);
+ await page.locator('#reader-brand').click();assert.equal(await page.locator('#laser-settings').isVisible(),false,'Clicking outside dismisses settings');
+ const hasWing=()=>page.locator('#laser-canvas').evaluate(canvas=>{
+   const y=600-canvas.getBoundingClientRect().top;
+   const pixels=canvas.getContext('2d').getImageData(284,Math.round(y)-9,5,4).data;
+   return pixels.some((channel,index)=>index%4===3&&channel>180);
+ });
+ async function dragArrow(){
+   await page.mouse.move(90,600);await page.mouse.down();
+   await page.mouse.move(190,606);await page.mouse.move(300,600);
+   await page.mouse.up();await page.waitForTimeout(40);
+ }
+ await dragArrow();assert.equal(await hasWing(),true,'Arrow is drawn when the mouse is released');
+ await page.evaluate(()=>laser.setPresentation(true));
+ await dragArrow();assert.equal(await hasWing(),true,'Arrow works in a presentation');
+ await page.evaluate(()=>laser.setPresentation(false));
+ await page.locator('#laser').click({button:'right'});await arrow.uncheck();
+ await dragArrow();assert.equal(await hasWing(),false,'Freehand has no arrowhead');
  await page.reload();assert.equal(await page.locator('#laser-duration').inputValue(),'1');await page.locator('#laser').click();
  checks.push('compact toolbar, hidden Trail, long press without toggling, Escape, session-only settings and one-second default');
  const ink=()=>page.locator('#laser-canvas').evaluate(c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0));
@@ -77,5 +98,31 @@ try{
  await page.evaluate(()=>laser.clear());await page.mouse.move(b.x-50,b.y+b.height/2);await page.mouse.down();await page.mouse.move(b.x+b.width+50,b.y+b.height/2,{steps:12});await page.mouse.up();await page.waitForTimeout(40);assert.equal(await ink(),true);assert.equal(await page.evaluate(()=>window.controlClicks),1);
  if(output){await mkdir(output,{recursive:true});await draw('#gif');await page.screenshot({path:path.join(output,'laser-over-gif.png')});await writeFile(path.join(output,'report.json'),JSON.stringify({status:'PASS',checks,errors},null,2)+'\n')}
  await page.evaluate(()=>laser.setPresentation(false));await page.locator('#laser').click();assert.equal(await page.locator('#laser-canvas').isVisible(),false);await page.locator('#gif-link').click();assert.equal(await page.evaluate(()=>window.underlyingClicks),1,'Disabling laser restores normal content clicks');
+ // Browser zoom below 100% can make DPR fractional and less than one. Clearing
+ // bitmap dimensions through that transform leaves the right/bottom strips dirty.
+ for(const deviceScaleFactor of [.75,.9,1,2]){
+  const edgePage=await browser.newPage({viewport:{width:1200,height:850},deviceScaleFactor});
+  edgePage.on('pageerror',e=>errors.push(e.message));
+  await edgePage.goto(`http://127.0.0.1:${server.address().port}/`);
+  await edgePage.locator('#laser').click();
+  const bounds=await edgePage.locator('#laser-canvas').boundingBox();
+  const edgeInk=()=>edgePage.locator('#laser-canvas').evaluate(c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0));
+  for(const edge of ['right','bottom']){
+   const x=edge==='right'?bounds.x+bounds.width-15:bounds.x+bounds.width*.5;
+   const y=edge==='bottom'?bounds.y+bounds.height-15:bounds.y+bounds.height*.5;
+   await edgePage.mouse.move(x,y);await edgePage.mouse.down();
+   await edgePage.mouse.move(x+(edge==='bottom'?80:0),y+(edge==='right'?80:0),{steps:12});
+   await edgePage.waitForTimeout(40);assert.equal(await edgeInk(),true,`${edge} edge receives ink at DPR ${deviceScaleFactor}`);
+   await edgePage.mouse.up();await edgePage.waitForTimeout(1200);
+   assert.equal(await edgeInk(),false,`${edge} edge must fully clear after expiry at DPR ${deviceScaleFactor}`);
+  }
+  // clear() is also used on page/scale changes and must erase those same strips.
+  await edgePage.mouse.move(bounds.x+bounds.width-15,bounds.y+bounds.height-40);
+  await edgePage.mouse.down();await edgePage.mouse.move(bounds.x+bounds.width-15,bounds.y+bounds.height-15,{steps:5});
+  await edgePage.waitForTimeout(40);await edgePage.mouse.up();
+  await edgePage.evaluate(()=>laser.clear());
+  assert.equal(await edgeInk(),false,`Explicit clear must erase the whole bitmap at DPR ${deviceScaleFactor}`);
+  await edgePage.close();checks.push(`edge expiry and explicit clearing at DPR ${deviceScaleFactor}`);
+ }
  assert.deepEqual(errors,[]);console.log('PASS: top-layer freehand/rectangle ink over GIF, video and iframe; reader/slide mode, controls and captured crossings.');
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve))}

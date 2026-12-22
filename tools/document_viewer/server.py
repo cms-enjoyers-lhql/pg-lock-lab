@@ -30,7 +30,7 @@ except ImportError:  # Direct script invocation.
     from animation_cache import AnimationCache
     from pdf_import import PdfImportStore, PdfImportError
 
-VERSION = "1.0.0"
+VERSION = "1.4"
 SERVICE = "document-reader"
 MAX_DOCUMENT_BYTES = 128 * 1024 * 1024
 MAX_CACHE_BYTES = 256 * 1024 * 1024

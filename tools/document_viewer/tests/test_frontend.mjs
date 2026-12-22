@@ -68,7 +68,7 @@ let attempt=0,ready=false;
 const recovery=vm.createContext({Date,queueMicrotask,presentation:{active:false},console:{error(){}},
   getJson:async()=>({revision:'new',updated:100}),notify(){},showReady(){ready=true;},
   displayPdf:async()=>{if(++attempt===1)throw new Error('transient document failure');return true;}});
-vm.runInContext("let busy=false,queued=false,generation=1,catalog={},lastCatalogRead=Date.now(),selected={id:'p',kind:'pdf'},revision='old',lastMeta=null;"+source.slice(source.indexOf('async function refresh()'),source.indexOf('selector.onchange')),recovery);
+vm.runInContext("let busy=false,queued=false,generation=1,catalog={},lastCatalogRead=Date.now(),selected={id:'p',kind:'pdf'},revision='old',lastMeta=null;"+source.slice(source.indexOf('async function refresh()'),source.indexOf('function placeDocumentList')),recovery);
 await vm.runInContext('refresh()',recovery);assert.equal(vm.runInContext('busy',recovery),false);assert.equal(ready,false);
 await vm.runInContext('refresh()',recovery);assert.equal(vm.runInContext('busy',recovery),false);assert.equal(ready,true);assert.equal(vm.runInContext('revision',recovery),'new');
 recovery.presentation.active=true;await vm.runInContext('refresh()',recovery);
@@ -77,7 +77,7 @@ console.log('PASS: failed document load does not latch busy; the next poll recov
 
 // Document identity, not tab loads, advances the fallback update counter.
 const values=new Map();
-const versionSource=source.slice(source.indexOf('const versionMemory ='),source.indexOf('const readyMessage'));
+const versionSource=source.slice(source.indexOf('const versionMemory ='),source.indexOf('function setDocumentHeading'));
 function versionContext(){const ctx=vm.createContext({Map,JSON,Number,localStorage:{getItem:key=>values.get(key)||null,setItem:(key,value)=>values.set(key,value)}});vm.runInContext(versionSource,ctx);return ctx;}
 const versions=versionContext();
 assert.equal(vm.runInContext("documentVersion('paper',{revision:'a'})",versions),'update 1');

@@ -1,3 +1,4 @@
+import {selectDocument} from './document_picker_fixture.mjs';
 // Isolated memory audit: use an explicit trusted PDF; never attach to the live
 // reader. CDP GC runs only in this test profile. Pixel storage is an estimate,
 // reported separately from measured browser RSS and V8 heap.
@@ -110,14 +111,14 @@ try {
   const staticPages=summary.filter(row=>!row.frames&&!summary.some(next=>next.page===row.page+1&&next.frames>100)).map(row=>row.page);
   for(const number of staticPages){await page.evaluate(number=>memoryAudit.go(number),number);await ready(number);}
   await page.waitForTimeout(1000);await sample('after-static-page-eviction');
-  await page.locator('#documents').selectOption('gif');await page.waitForFunction(()=>!document.getElementById('image-view').hidden&&document.getElementById('image').complete);
+  await selectDocument(page,'gif');await page.waitForFunction(()=>!document.getElementById('image-view').hidden&&document.getElementById('image').complete);
   const unloaded=await sample('gif-after-pdf');await page.waitForTimeout(1500);await sample('gif-idle');
   if(process.env.MEMORY_TEST_ASSERT_CLEANUP){
     assert.equal(unloaded.pageCount,0);assert.equal(unloaded.cachedPages.length,0);assert.equal(unloaded.activePdfIntervalJobs,0);
   }
   for(let repeat=1;repeat<=3;repeat++){
-    await page.locator('#documents').selectOption('pdf');await page.waitForFunction(()=>memoryAudit.state().selected==='pdf'&&!memoryAudit.state().busy&&!memoryAudit.state().restoring);
-    await page.locator('#documents').selectOption('gif');await page.waitForFunction(()=>memoryAudit.state().loadedId==='gif'&&!memoryAudit.state().busy);
+    await selectDocument(page,'pdf');await page.waitForFunction(()=>memoryAudit.state().selected==='pdf'&&!memoryAudit.state().busy&&!memoryAudit.state().restoring);
+    await selectDocument(page,'gif');await page.waitForFunction(()=>memoryAudit.state().loadedId==='gif'&&!memoryAudit.state().busy);
     await sample(`document-switch-${repeat}`);
   }
   if(process.env.MEMORY_TEST_PRESSURE){

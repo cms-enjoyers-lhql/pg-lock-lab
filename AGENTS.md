@@ -1,4 +1,4 @@
-# PageLock
+# PgLockLab
 
 When helping a user get started with a downloaded or cloned checkout, read
 [AGENT_GUIDE.md](AGENT_GUIDE.md). Give a concise tour of every user-facing feature
@@ -26,7 +26,7 @@ Use `check --pages 1,3-5` before editing selected pages and `check --pdf candida
 before replacing a PDF. Never delete or reset approvals to pass a check.
 Linked presentations retain their source-aware `slide_review` checks.
 
-PageLock is a public repository. Source uploads, tags, GitHub Releases,
+PgLockLab is a public repository. Source uploads, tags, GitHub Releases,
 registry publication, visibility changes, automations and changes to the user's
 login service require a specific user instruction authorizing that action.
 Preserve neutral attribution and keep private review artifacts outside releases.

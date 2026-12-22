@@ -1,3 +1,4 @@
+import {selectDocument} from './document_picker_fixture.mjs';
 // Repeated startup/navigation regression in an isolated profile, with explicit
 // trusted PDF input. Never uses the running reader or changes source documents.
 import assert from 'node:assert/strict';
@@ -101,27 +102,27 @@ try {
   }
   // Real GIF decode/selection is separate from native animate/PDF scripting.
   for(let i=0;i<3;i++){
-    const before=gifRequests;await page.locator('#documents').selectOption('gif');
+    const before=gifRequests;await selectDocument(page,'gif');
     await page.waitForFunction(()=>{const img=document.getElementById('image');return !document.getElementById('image-view').hidden&&img.complete&&img.naturalWidth>0;});
     assert.equal(gifRequests-before,1,'Show the already decoded GIF instead of fetching it twice');
-    if(i<2){await page.locator('#documents').selectOption('pdf');await waitPage(animationPage+1);}
+    if(i<2){await selectDocument(page,'pdf');await waitPage(animationPage+1);}
   }
-  await page.locator('#documents').selectOption('pdf');await waitPage(animationPage+1);
+  await selectDocument(page,'pdf');await waitPage(animationPage+1);
   await page.evaluate(()=>fetch('/test/hold-gif'));
-  await page.locator('#documents').selectOption('gif');
+  await selectDocument(page,'gif');
   await page.waitForFunction(()=>viewerTest.state().busy&&viewerTest.state().selectedId==='gif');
   let cancellationStart=Date.now();
-  await page.locator('#documents').selectOption('pdf');await waitPage(animationPage+1);
+  await selectDocument(page,'pdf');await waitPage(animationPage+1);
   report.quickSelectionRecoveryMs=Date.now()-cancellationStart;
   assert.ok(report.quickSelectionRecoveryMs<5000,'A stale image must not start loading after switching back to PDF');
   await page.evaluate(()=>fetch('/test/hold-gif'));
-  await page.locator('#documents').selectOption('gif');
+  await selectDocument(page,'gif');
   await page.waitForFunction(()=>viewerTest.state().imagePending);
   cancellationStart=Date.now();
-  await page.locator('#documents').selectOption('pdf');await waitPage(animationPage+1);
+  await selectDocument(page,'pdf');await waitPage(animationPage+1);
   report.stalledImageRecoveryMs=Date.now()-cancellationStart;
   assert.ok(report.stalledImageRecoveryMs<5000,'A stalled GIF must not block switching back to the PDF');
-  await page.locator('#documents').selectOption('gif');
+  await selectDocument(page,'gif');
   await page.waitForFunction(()=>!document.getElementById('image-view').hidden&&document.getElementById('image').complete);
   assert.deepEqual(report.errors,[]);
   assert.deepEqual(await fs.readFile(pdfPath),bytes,'Source PDF is unchanged');

@@ -32,7 +32,7 @@ function encode(bindings) {
   return JSON.stringify({version:1,bindings:[...bindings].sort(([a],[b])=>a.localeCompare(b)).map(([documentId,key])=>({documentId,key}))});
 }
 
-export function setupDocumentBindings({button,notice,message=notice,current,documents,activate,storage,
+export function setupDocumentBindings({button,legend=button,notice,message=notice,current,documents,activate,storage,
   storageKey=DEFAULT_STORAGE_KEY}) {
   const document=button.ownerDocument,window=document.defaultView;
   let bindings=new Map(),capture=null,seenDocumentKey=null,activationEpoch=0,destroyed=false,timer=0;
@@ -51,7 +51,8 @@ export function setupDocumentBindings({button,notice,message=notice,current,docu
   function paint() {
     const selected=current(),key=bindings.get(selected?.id);
     button.disabled=destroyed||!selected;
-    button.textContent=key?`Bind · ${displayKey(key)}`:'Bind';
+    legend.textContent=key?displayKey(key):'';
+    button.setAttribute('aria-label',key?`Bind document key: ${displayKey(key)}`:'Bind document key');
     button.dataset.binding=key||'';button.dataset.capturing=String(!!capture);
     button.setAttribute('aria-pressed',String(!!capture));
     button.title=key?`${displayKey(key)} opens “${title(selected)}”. Click to change or remove its shortcut.`:'Bind one key to the current document.';
@@ -99,7 +100,7 @@ export function setupDocumentBindings({button,notice,message=notice,current,docu
     show(`Press one letter, digit or symbol for “${title(current())}”. Escape cancels; Backspace or Delete removes its shortcut.${sessionSuffix()}`,true);
   }
   function blockedTarget(target) {
-    return !!(target?.isContentEditable||target?.closest?.('input,textarea,select,video,audio,[contenteditable]:not([contenteditable="false"])'));
+    return !!(target?.isContentEditable||target?.closest?.('input,textarea,select,[role="listbox"],video,audio,[contenteditable]:not([contenteditable="false"])'));
   }
   function dialogOpen() {
     return !!document.querySelector('dialog[open],[role="dialog"][aria-modal="true"]:not([hidden]):not([aria-hidden="true"])');

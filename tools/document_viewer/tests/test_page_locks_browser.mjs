@@ -1,3 +1,4 @@
+import {selectDocument} from './document_picker_fixture.mjs';
 // Real isolated backend + headless Chromium; all PDFs/TeX/state are synthetic.
 // PAGE_LOCK_TEST_PYTHON=/path/to/python PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs
 // node tools/document_viewer/tests/test_page_locks_browser.mjs
@@ -93,7 +94,7 @@ try {
       return node&&!node.disabled&&node.getAttribute('aria-pressed')===String(locked)&&(!id||node.dataset.documentId===id);
     },{number,locked,id});
   }
-  async function select(id){await page.locator('#documents').selectOption(id);await ready(id);await zoom50();}
+  async function select(id){await selectDocument(page,id);await ready(id);await zoom50();}
   async function batch(id,pages='1,2,3'){
     return page.evaluate(async({id,pages})=>{
       const meta=await(await fetch('/api/version?'+new URLSearchParams({doc:id}))).json();
@@ -180,7 +181,7 @@ try {
     }
     try{await route.continue();}catch{} // A canceled old-document fetch is expected.
   });
-  await page.locator('#documents').selectOption(reopened);
+  await selectDocument(page,reopened);
   let raceTimer;
   try{await Promise.race([started,new Promise((_,reject)=>{raceTimer=setTimeout(()=>reject(Error('No page-lock request to delay')),10000);})]);}
   finally{clearTimeout(raceTimer);}

@@ -1,4 +1,4 @@
-# PageLock 1.0.0
+# PgLockLab v1.4
 
 Use **Open PDF**, Ctrl/Cmd+O, or drag PDF files into this window. Only PDF files
 are supported. Private copies stay on this computer; originals are unchanged.
@@ -10,6 +10,8 @@ for a trusted PDF that requires animation or interactive forms.
 **Laser** draws temporary strokes and dots. Double-click, hold and drag for a
 rectangle. The trail starts at **1 second** each session. Hold **Laser** to reveal **Trail**
 and adjust the lifetime from 0.1 to 3 seconds for that session.
+Check **Arrow** in the same menu to draw arrows. On release, nearly straight
+strokes snap to a line and curves are smoothed.
 
 **Present** shows a PDF slide in full screen with a laser pointer. Three wheel
 signals turn one slide; arrow keys also work. Escape returns to reading mode.

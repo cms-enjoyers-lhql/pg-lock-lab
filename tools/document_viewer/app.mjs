@@ -9,6 +9,7 @@ const $ = id => document.getElementById(id);
 // Temporary laser drawings live only in the viewport, never in document bytes.
 function setupLaser() {
   const canvas=$('laser-canvas'),button=$('laser'),duration=$('laser-duration'),settings=$('laser-settings');
+  const arrow=$('laser-arrow');
   const context=canvas.getContext('2d'),surface=canvas.parentElement;
   let enabled=false,available=false,active=null,strokes=[],frame=0,presenting=false,previousEnabled=false;
   let idleSince=null,lifetime=1000,lastTap=null;
@@ -26,9 +27,10 @@ function setupLaser() {
   function closeSettings(){cancelPress();settings.hidePopover();}
   function showSettings(){
     const rect=button.getBoundingClientRect();
-    settings.style.left=`${Math.max(8,Math.min(rect.left,window.innerWidth-250))}px`;
-    settings.style.top=`${rect.bottom+8}px`;
     settings.showPopover();
+    settings.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-settings.offsetWidth-8))+'px';
+    const below=rect.bottom+8;
+    settings.style.top=(below+settings.offsetHeight<=window.innerHeight-8?below:Math.max(8,rect.top-settings.offsetHeight-8))+'px';
   }
   button.addEventListener('pointerdown',event=>{
     if(event.button!==0||button.disabled)return;
@@ -45,9 +47,15 @@ function setupLaser() {
     const pointer=active?.pointer;active=null;
     if(pointer!==undefined&&canvas.hasPointerCapture(pointer))canvas.releasePointerCapture(pointer);
   }
+  function erase() {
+    // width/height are bitmap pixels. A retained DPR transform would scale the
+    // clear again and leave right/bottom strips dirty when browser zoom is <100%.
+    context.setTransform(1,0,0,1,0,0);
+    context.clearRect(0,0,canvas.width,canvas.height);
+  }
   function clear() {
     releasePointer();strokes=[];idleSince=null;lastTap=null;cancelAnimationFrame(frame);frame=0;
-    context.clearRect(0,0,canvas.width,canvas.height);
+    erase();
   }
   function setEnabled(value) {
     enabled=value&&available;clear();button.setAttribute('aria-pressed',String(enabled));
@@ -57,8 +65,110 @@ function setupLaser() {
   }
   button.addEventListener('click',event=>{cancelPress();if(held){held=false;event.preventDefault();return;}closeSettings();setEnabled(!enabled);});
   document.addEventListener('keydown',event=>{if(event.key==='Escape'){if(settings.matches(':popover-open')){closeSettings();event.preventDefault();}else if(!presenting)setEnabled(false);}});
+  // Measure each half by distance travelled so slow, dense samples have
+  // the same influence as a quick flick over the same path.
+  function arrowOffsets(points,nx,ny){
+    const start=points[0];
+    const lengths=[0];
+    for(let i=1;i<points.length;i++){
+      const step=Math.hypot(points[i].x-points[i-1].x,points[i].y-points[i-1].y);
+      lengths.push(lengths[i-1]+step);
+    }
+    const half=lengths.at(-1)/2;
+    let area=0,firstArea=0,previous=0;
+    for(let i=1;i<points.length;i++){
+      const point=points[i],step=lengths[i]-lengths[i-1];
+      const offset=(point.x-start.x)*nx+(point.y-start.y)*ny;
+      if(lengths[i-1]<half&&lengths[i]>=half){
+        const partial=half-lengths[i-1];
+        const middle=previous+(offset-previous)*partial/step;
+        firstArea=area+(previous+middle)*partial/2;
+      }
+      area+=(previous+offset)*step/2;
+      previous=offset;
+    }
+    return [firstArea/half,(area-firstArea)/half];
+  }
+  function parabolicControl(points,dx,dy,chord,tolerance){
+    // The centroid between a quadratic Bézier and its chord lies one fifth
+    // of the way from the chord midpoint to the control point. Integrate
+    // triangles about that midpoint so sample density doesn't bias the fit.
+    const mx=points[0].x+dx/2,my=points[0].y+dy/2;
+    let area2=0,momentX=0,momentY=0;
+    for(let i=1;i<points.length;i++){
+      const ax=points[i-1].x-mx,ay=points[i-1].y-my;
+      const bx=points[i].x-mx,by=points[i].y-my;
+      const cross=ax*by-ay*bx;
+      area2+=cross;
+      momentX+=(ax+bx)*cross;
+      momentY+=(ay+by)*cross;
+    }
+    if(Math.abs(area2)<chord*tolerance)return null;
+    const x=5*momentX/(3*area2),y=5*momentY/(3*area2);
+    // Keep near-symmetric arcs round and reject unstable fits from loops.
+    if(Math.abs(x*dx+y*dy)<.2*chord*chord||Math.hypot(x,y)>2*chord)return null;
+    return {x:mx+x,y:my+y};
+  }
+  function drawArrowShaft(path,points,maxDistance){
+    const start=points[0],tip=points.at(-1);
+    const dx=tip.x-start.x,dy=tip.y-start.y;
+    const chord=Math.hypot(dx,dy);
+    path.moveTo(start.x,start.y);
+    // A stroke doubling back on itself has no useful chord for a circle.
+    if(chord<maxDistance/2){
+      const distance=p=>Math.hypot(p.x-start.x,p.y-start.y);
+      const turn=points.reduce((best,p)=>distance(p)>distance(best)?p:best);
+      const x=2*turn.x-(start.x+tip.x)/2,y=2*turn.y-(start.y+tip.y)/2;
+      path.quadraticCurveTo(x,y,tip.x,tip.y);
+      return Math.atan2(tip.y-y,tip.x-x);
+    }
+    const nx=-dy/chord,ny=dx/chord;
+    const [first,second]=arrowOffsets(points,nx,ny);
+    const tolerance=Math.max(5,Math.min(16,chord*.05));
+    if(first*second<0&&Math.min(Math.abs(first),Math.abs(second))>tolerance){
+      // One cubic with linear progress along the chord allows at most two
+      // bends. Its mean offsets on the halves are (11a+5b)/32 and (5a+11b)/32.
+      const a=(11*first-5*second)/3,b=(11*second-5*first)/3;
+      const x1=start.x+dx/3+nx*a,y1=start.y+dy/3+ny*a;
+      const x2=tip.x-dx/3+nx*b,y2=tip.y-dy/3+ny*b;
+      path.bezierCurveTo(x1,y1,x2,y2,tip.x,tip.y);
+      return Math.atan2(tip.y-y2,tip.x-x2);
+    }
+    // A semicircle of radius r has mean offset 2r / pi.
+    const bend=(first+second)*Math.PI/4;
+    if(Math.abs(bend)<=tolerance){
+      path.lineTo(tip.x,tip.y);
+      return Math.atan2(dy,dx);
+    }
+    const control=first*second>=0&&parabolicControl(points,dx,dy,chord,tolerance);
+    if(control){
+      path.quadraticCurveTo(control.x,control.y,tip.x,tip.y);
+      return Math.atan2(tip.y-control.y,tip.x-control.x);
+    }
+    // One circular arc, at most a semicircle, with its tip at pointer-up.
+    const half=chord/2;
+    const height=Math.min(Math.abs(bend),half);
+    const radius=(half*half+height*height)/(2*height);
+    const offset=Math.sign(bend)*(height-radius);
+    const cx=start.x+dx/2+nx*offset,cy=start.y+dy/2+ny*offset;
+    const from=Math.atan2(start.y-cy,start.x-cx);
+    const to=Math.atan2(tip.y-cy,tip.x-cx);
+    path.arc(cx,cy,radius,from,to,bend>0);
+    return to-Math.sign(bend)*Math.PI/2;
+  }
+  // Build once on release. The shaft and head then fade as a single path.
+  function arrowPath({points,maxDistance}){
+    const tip=points.at(-1);
+    const path=new Path2D();
+    const angle=drawArrowShaft(path,points,maxDistance);
+    const size=Math.min(16,Math.max(5,maxDistance*.4));
+    path.moveTo(tip.x-size*Math.cos(angle-.48),tip.y-size*Math.sin(angle-.48));
+    path.lineTo(tip.x,tip.y);
+    path.lineTo(tip.x-size*Math.cos(angle+.48),tip.y-size*Math.sin(angle+.48));
+    return path;
+  }
   function render(now) {
-    frame=0;context.clearRect(0,0,canvas.width,canvas.height);
+    frame=0;erase();
     const age=active||idleSince===null?0:now-idleSince;
     if(age>=lifetime)strokes=[];
     const fade=Math.min(1500,lifetime*.5);
@@ -69,6 +179,7 @@ function setupLaser() {
     for(const stroke of strokes) {
       context.strokeStyle='#ff365b';context.fillStyle='#ff365b';
       context.lineWidth=3;context.shadowColor='#ff365b';context.shadowBlur=9;
+      if(stroke.arrow){context.stroke(stroke.arrow);continue;}
       context.beginPath();
       const [first,...rest]=stroke.points;
       if(stroke.kind==='rectangle'&&rest.length){const end=rest.at(-1);context.rect(Math.min(first.x,end.x),Math.min(first.y,end.y),Math.abs(end.x-first.x),Math.abs(end.y-first.y));context.stroke();}
@@ -135,8 +246,13 @@ function setupLaser() {
     if(!active||event.pointerId!==active.pointer)return;
     if(event.type==='pointerup')addPoint(event);
     const now=performance.now();
-    if(event.type==='pointerup'&&active.kind==='freehand'&&active.maxDistance<=6&&now-active.startedAt<=500){
-      const origin=active.points[0];lastTap={time:now,x:event.clientX,y:event.clientY,origin,type:active.type,stroke:active};
+    if(event.type==='pointerup'&&active.kind==='freehand'){
+      if(active.maxDistance<=6&&now-active.startedAt<=500){
+        const origin=active.points[0];lastTap={time:now,x:event.clientX,y:event.clientY,origin,type:active.type,stroke:active};
+      }else if(arrow.checked&&active.maxDistance>6){
+        active.arrow=arrowPath(active);
+        active.points=[];
+      }
     }
     idleSince=now;releasePointer();routePointer(event);redraw();
   }
@@ -166,7 +282,9 @@ function setupLaser() {
     setPresentation(value){closeSettings();if(value===presenting)return;if(value)previousEnabled=enabled;presenting=value;setEnabled(value||previousEnabled);}};
 }
 const laser=setupLaser();
-const status = $('status'), selector = $('documents');
+const readerTitle=document.title;
+const status = $('status'),selector=$('documents');
+const documentPicker=$('document-picker'),documentList=$('document-list');
 let catalog = null, selected = null, loadedId = null, revision = null;
 let catalogReadSequence=0,documentRemoval=null,documentBindings=null;
 let busy = false, queued = false, generation = 0, pdf = null, loadingTask = null;
@@ -358,8 +476,38 @@ function documentVersion(id, meta) {
   if(next.published===null)return `update ${next.counter}`;
   const published=String(next.published);return /^v/i.test(published)?published:`v${published}`;
 }
-const readyMessage = meta => `${documentVersion(selected.id,meta)} · Auto-update on · ${new Date(meta.updated * 1000).toLocaleTimeString('en-GB')}`;
-function notify(message, state='ready', detail='') { status.textContent=message; status.dataset.state=state; status.title=detail; }
+function setDocumentHeading(doc){
+  const name=$('document-name');
+  name.textContent=doc?.title||'No document';
+  name.title=doc?.title||'';
+  documentPicker.title=doc?.title||'Choose a document';
+}
+const documentTimestamp=new Intl.DateTimeFormat('en-GB',{
+  day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'
+});
+function setDocumentMetadata(meta){
+  const version=$('document-version');
+  const updated=$('document-updated');
+  const label=meta?documentVersion(selected.id,meta):'—';
+  if(version.textContent!==label)version.textContent=label;
+  version.title=meta?`Document version: ${label}`:'Document version unavailable';
+  const date=Number.isFinite(meta?.updated)?new Date(meta.updated*1000):null;
+  if(!date||!Number.isFinite(date.getTime())){
+    updated.removeAttribute('datetime');
+    updated.textContent='—';
+    updated.title='Document update time unavailable';
+  }else if(updated.dateTime!==date.toISOString()){
+    updated.dateTime=date.toISOString();
+    updated.textContent=documentTimestamp.format(date);
+    updated.title=`Updated: ${date.toLocaleString('en-GB')}`;
+  }
+}
+function notify(message,state='ready',detail=''){
+  status.hidden=state==='ready'||!message;
+  status.textContent=message;
+  status.dataset.state=state;
+  status.title=detail;
+}
 function savedState(id) {
   try { return JSON.parse(localStorage.getItem(cacheKey(id))) || {}; } catch { return {}; }
 }
@@ -394,7 +542,8 @@ function show(kind) {
   syncBackButton();
 }
 function showReady(meta) {
-  notify(meta.stale ? `${documentVersion(selected.id,meta)} · new version not ready · showing previous version` : readyMessage(meta),meta.stale?'warning':'ready',meta.warning||selected.path);
+  setDocumentMetadata(meta);
+  notify(meta.stale?'New version not ready · showing previous version':'',meta.stale?'warning':'ready',meta.warning||selected.path);
   refreshSlideReview();
 }
 async function getJson(url, options={}) {
@@ -410,18 +559,26 @@ async function readCatalog() {
   catalog=data;lastCatalogRead=Date.now();
   const wanted=selected?.id || new URL(location.href).searchParams.get('doc') || data.default_document;
   const menuSignature=JSON.stringify(data.documents.map(doc=>[doc.id,doc.title,doc.path,doc.available]));
-  if(selector.dataset.signature!==menuSignature){
+  const menuChanged=selector.dataset.signature!==menuSignature;
+  if(menuChanged){
     selector.replaceChildren(...data.documents.map(doc=>{const option=new Option(doc.title+(doc.available?'':' — file not available yet'),doc.id);option.title=doc.path;return option;}));
     selector.dataset.signature=menuSignature;
   }
-  selector.disabled=!data.documents.length;
+  selector.disabled=documentPicker.disabled=!data.documents.length;
   if(!data.documents.length){
+    if(documentList.matches(':popover-open'))documentList.hidePopover();
     if(!selector.options.length)selector.append(new Option('No documents',''));
     await clearSelection();documentRemoval?.sync();documentBindings?.sync();return;
   }
-  const doc=data.documents.find(d=>d.id===wanted)||data.documents[Math.max(0,Math.min(previousIndex,data.documents.length-1))];selector.value=doc.id;
+  const doc=data.documents.find(d=>d.id===wanted)||data.documents[Math.max(0,Math.min(previousIndex,data.documents.length-1))];
+  selector.value=doc.id;
+  if(menuChanged&&documentList.matches(':popover-open'))renderDocumentList();
   if(!selected || selected.id!==doc.id || selected.path!==doc.path || selected.kind!==doc.kind || selected.pdf_scripting!==doc.pdf_scripting || selected.review_enabled!==doc.review_enabled) switchDocument(doc);
-  else selected=doc;
+  else if(selected.title!==doc.title){
+    selected=doc;
+    setDocumentHeading(doc);
+    document.title=`${doc.title} · ${readerTitle}`;
+  }else selected=doc;
   documentRemoval?.sync();
   documentBindings?.sync();
 }
@@ -431,7 +588,8 @@ async function clearSelection() {
   previewImageLoad?.cancel();
   show('message');$('message').textContent='Open a PDF or drop one here.';
   $('download').hidden=true;$('download').disabled=true;documentBindings?.sync();
-  document.title='PageLock 1.0.0';
+  document.title=readerTitle;
+  setDocumentHeading(null);setDocumentMetadata(null);
   const url=new URL(location.href);url.searchParams.delete('doc');url.searchParams.delete('page');history.replaceState(null,'',url);
   notify('No documents registered');
   if(presentation.active)await presentation.exit();
@@ -440,11 +598,13 @@ async function clearSelection() {
   if(token===generation)await releasePdfDocument();
 }
 function switchDocument(doc) {
+  if(documentList.matches(':popover-open'))documentList.hidePopover();
   previewImageLoad?.cancel();
   saveState(); selected=doc; generation++; revision=null; lastMeta=null;
   selector.value=doc.id; $('download').hidden=false;$('download').disabled=false;
   documentBindings?.sync();
-  document.title=`${doc.title} · PageLock 1.0.0`;
+  document.title=`${doc.title} · ${readerTitle}`;
+  setDocumentHeading(doc);setDocumentMetadata(null);
   show('message');$('message').textContent='Loading document…';notify('Loading…');
   const state=savedState(doc.id), url=new URL(location.href);url.searchParams.set('doc',doc.id);
   if(state.page)url.searchParams.set('page',state.page);
@@ -745,7 +905,92 @@ async function refresh() {
     console.error(error);
   } finally {busy=false;if(queued){queued=false;queueMicrotask(refresh);}}
 }
-selector.onchange=()=>switchDocument(catalog.documents.find(d=>d.id===selector.value));
+function placeDocumentList(){
+  const {left,bottom,width}=documentPicker.getBoundingClientRect();
+  documentList.style.left=left+'px';
+  documentList.style.top=bottom+'px';
+  documentList.style.width=width+'px';
+}
+let activeOption=null,searchPrefix='',lastTyped=0;
+function highlightDocument(option){
+  if(!option)return;
+  activeOption?.classList.remove('active');
+  activeOption=option;
+  option.classList.add('active');
+  documentList.setAttribute('aria-activedescendant',option.id);
+  option.scrollIntoView({block:'nearest'});
+}
+function renderDocumentList(){
+  const pending=activeOption?.dataset.value;
+  const items=Array.from(selector.options,(option,index)=>{
+    const item=document.createElement('div');
+    item.id='document-option-'+index;
+    item.dataset.value=option.value;
+    item.setAttribute('role','option');
+    item.setAttribute('aria-selected',String(option.selected));
+    item.textContent=option.label;
+    item.title=option.title;
+    return item;
+  });
+  documentList.replaceChildren(...items);
+  highlightDocument(items.find(item=>item.dataset.value===pending)??items[selector.selectedIndex]);
+}
+documentList.addEventListener('beforetoggle',event=>{
+  searchPrefix='';
+  activeOption=null;
+  documentPicker.setAttribute('aria-expanded',String(event.newState==='open'));
+  if(event.newState==='open'){
+    placeDocumentList();
+    renderDocumentList();
+  }else{
+    documentList.removeAttribute('aria-activedescendant');
+  }
+});
+documentList.addEventListener('toggle',event=>{
+  if(event.newState==='open')activeOption?.scrollIntoView({block:'nearest'});
+});
+new ResizeObserver(()=>{
+  if(documentList.matches(':popover-open'))placeDocumentList();
+}).observe(documentPicker);
+function commitDocumentChoice(id){
+  const target=catalog?.documents.find(doc=>doc.id===id);
+  if(documentList.matches(':popover-open'))documentList.hidePopover();
+  if(target&&target.id!==selected?.id)switchDocument(target);
+}
+selector.onchange=()=>commitDocumentChoice(selector.value);
+documentList.addEventListener('click',event=>{
+  const option=event.target.closest('[role=option]');
+  if(option)commitDocumentChoice(option.dataset.value);
+});
+documentList.addEventListener('keydown',event=>{
+  if(event.ctrlKey||event.altKey||event.metaKey||event.isComposing)return;
+  const key=event.key;
+  if(key==='Tab'){documentList.hidePopover();return;}
+  if(!activeOption)return;
+  const rows=Array.from(documentList.children);
+  const index=rows.indexOf(activeOption);
+  const pageSize=Math.max(1,Math.floor(documentList.clientHeight/activeOption.offsetHeight));
+  const steps={ArrowDown:1,ArrowUp:-1,PageDown:pageSize,PageUp:-pageSize};
+  if(key==='Enter'||key===' '){
+    commitDocumentChoice(activeOption.dataset.value);
+  }else if(key==='Home'||key==='End'){
+    highlightDocument(key==='Home'?rows[0]:rows.at(-1));
+  }else if(Object.hasOwn(steps,key)){
+    highlightDocument(rows[Math.max(0,Math.min(rows.length-1,index+steps[key]))]);
+  }else if(key.length===1){
+    const now=performance.now();
+    searchPrefix=(now-lastTyped<700?searchPrefix:'')+key.toLocaleLowerCase();
+    lastTyped=now;
+    highlightDocument(rows.find(row=>row.textContent.toLocaleLowerCase().startsWith(searchPrefix)));
+  }else return;
+  event.preventDefault();
+});
+documentPicker.addEventListener('keydown',event=>{
+  if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+    event.preventDefault();
+    documentPicker.click();
+  }
+});
 $('download').onclick=()=>{
   if(!selected)return;
   const link=document.createElement('a');
@@ -785,7 +1030,7 @@ setupPdfOpening({button:$('open-pdf'),input:$('pdf-file'),overlay:$('pdf-drop-ov
   onOpen:async(added,isCurrent)=>{await readCatalog();if(isCurrent()&&selected?.id!==added.id)switchDocument(catalog.documents.find(doc=>doc.id===added.id));},
   onStatus:message=>notify(message)
 });
-documentBindings=setupDocumentBindings({button:$('bind'),notice:$('bind-notice'),message:$('bind-message'),
+documentBindings=setupDocumentBindings({button:$('bind'),legend:$('bind-symbol'),notice:$('bind-notice'),message:$('bind-message'),
   current:()=>selected,documents:()=>catalog?.documents??[],
   activate:async(doc,isCurrent)=>{
     if(presentation.active)await presentation.exit();
@@ -804,7 +1049,40 @@ $('register-form').onsubmit=async e=>{
     await readCatalog();$('register').close();$('register-form').reset();switchDocument(catalog.documents.find(d=>d.id===added.id));
   } catch(error){$('register-error').textContent=error.message;}finally{button.disabled=false;}
 };
-new ResizeObserver(()=>{document.documentElement.style.setProperty('--toolbar-height',`${document.querySelector('header').offsetHeight}px`);requestAnimationFrame(positionSlideReview);}).observe(document.querySelector('header'));
+const readerHeader=$('reader-header');
+const toolbarMenu=$('reader-overflow');
+const moreTools=$('more-tools');
+const toolbarGroups=[
+  {control:$('open-control'),slot:$('open-slot'),minWidth:510,touchSpace:16},
+  {control:$('library-controls'),slot:$('library-slot'),minWidth:600,touchSpace:45},
+  {control:$('document-actions'),slot:$('actions-slot'),minWidth:1040,touchSpace:155},
+  {control:$('navigation-controls'),slot:$('navigation-slot'),minWidth:730,touchSpace:90},
+  {control:$('zoom-controls'),slot:$('zoom-slot'),minWidth:860,touchSpace:120},
+  {control:$('presentation-controls'),slot:$('presentation-slot'),minWidth:960,touchSpace:140},
+];
+const touchToolbar=window.matchMedia('(pointer:coarse)');
+function layoutReaderToolbar(){
+  const width=readerHeader.clientWidth;
+  if(!width)return;
+  let overflowIndex=0;
+  for(const {control,slot,minWidth,touchSpace} of toolbarGroups){
+    if(width<minWidth+(touchToolbar.matches?touchSpace:0)){
+      const current=toolbarMenu.children[overflowIndex];
+      if(current!==control)toolbarMenu.insertBefore(control,current??null);
+      overflowIndex++;
+    }else if(control.parentElement!==slot){
+      slot.append(control);
+    }
+  }
+  moreTools.hidden=!overflowIndex;
+  if(moreTools.hidden&&toolbarMenu.matches(':popover-open'))toolbarMenu.hidePopover();
+  document.documentElement.style.setProperty('--toolbar-height',readerHeader.offsetHeight+'px');
+  if(documentList.matches(':popover-open'))placeDocumentList();
+  requestAnimationFrame(positionSlideReview);
+}
+layoutReaderToolbar();
+new ResizeObserver(layoutReaderToolbar).observe(readerHeader);
+touchToolbar.addEventListener('change',layoutReaderToolbar);
 $('viewerContainer').addEventListener('wheel',event=>{
   if(!event.ctrlKey||!pdf||loadedId!==selected?.id||$('viewerContainer').hidden)return;
   event.preventDefault();

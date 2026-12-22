@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.4
+
+- Hold **Laser** and enable **Arrow** to draw temporary arrows while reading
+  or presenting. Release to straighten a rough line or smooth a curve.
+  Arrows can follow a circular arc, an off-center parabola with unequal
+  branches or an S-curve. The arrowhead follows the tangent at the tip.
+- Show PgLockLab v1.4 in the toolbar, browser tab and welcome page.
+
+## 1.3
+
+- Introduce the PgLockLab wordmark and show PgLockLab v1.3 in the toolbar and browser tab.
+
+## 1.1
+
+- Use a blue toolbar and a wide document list with keyboard selection.
+- Keep document selection and controls in a single top toolbar, with an
+  overflow menu in narrow windows. Download uses an arrow and Bind displays
+  the assigned symbol on a keycap.
+- Show the PageLock version and the current document's version and update
+  time alongside its title. Match the Trail popup to the reader colors.
+- Use the major.minor version format: PageLock 1.1 in the toolbar, browser tab,
+  welcome page, package metadata and service health response.
+- Fully erase laser ink at the right and bottom edges when browser zoom makes
+  devicePixelRatio smaller than one, including during fading and explicit clears.
+
 ## 1.0.0
 
 PageLock is a local PDF viewer for scientists working on research papers.
